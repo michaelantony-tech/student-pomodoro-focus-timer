@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; navigate-to 'none'">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pomodoro Timer</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #FFFBF5;
+    --card: #FFFFFF;
+    --ink: #1F2937;
+    --muted: #475467;
+    --accent: #B42318;
+    --accent-dark: #912018;
+    --border: #E4E7EC;
+    --track: #F2E9E0;
+    --focus-ring: #175CD3;
+  }
+  body[data-mode="break"] {
+    --accent: #067647;
+    --accent-dark: #05603A;
+    --track: #E3F2E9;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100svh;
+    padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  main {
+    width: 100%;
+    max-width: 480px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    text-align: center;
+  }
+  header { text-align: left; }
+  h1 {
+    margin: 0;
+    font-size: clamp(20px, 6vw, 24px);
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+  }
+  .subtitle {
+    margin: 4px 0 0;
+    font-size: 16px;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+  .mode-switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 4px;
+    background: var(--track);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    transition: background-color 0.2s ease;
+  }
+  .mode-switch button {
+    min-height: 52px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+  .mode-switch button[aria-pressed="true"] {
+    background: var(--accent);
+    color: #FFFFFF;
+    font-weight: 700;
+    box-shadow: 0 2px 8px rgba(31, 41, 55, 0.18);
+  }
+  .timer-section {
+    margin-block: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .time {
+    font-size: clamp(4rem, 20vw, 6.5rem);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .status {
+    margin: 0;
+    min-height: 1.5em;
+    font-size: 18px;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+  body[data-state="completed"] .status {
+    color: var(--accent);
+    font-weight: 700;
+  }
+  body[data-state="paused"] .status { font-weight: 600; }
+  .progress-track {
+    width: 100%;
+    max-width: 360px;
+    height: 6px;
+    margin-top: 4px;
+    background: var(--track);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--accent);
+    border-radius: 999px;
+    transition: width 0.2s linear, background-color 0.2s ease;
+  }
+  .count {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: #344054;
+    font-variant-numeric: tabular-nums;
+  }
+  .controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .controls button {
+    min-height: 52px;
+    min-width: 120px;
+    padding: 12px 20px;
+    border-radius: 14px;
+    font: inherit;
+    font-size: 17px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
+  }
+  .controls button:active { transform: translateY(1px); }
+  .primary {
+    background: var(--accent);
+    border: 2px solid var(--accent);
+    color: #FFFFFF;
+    box-shadow: 0 4px 14px rgba(31, 41, 55, 0.16);
+  }
+  .primary:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+  .reset {
+    background: transparent;
+    border: 2px solid #98A2B3;
+    color: var(--ink);
+  }
+  .reset:hover { border-color: var(--ink); }
+  button:focus-visible, summary:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 3px;
+  }
+  details {
+    text-align: left;
+    border-top: 1px solid var(--border);
+    padding-top: 4px;
+  }
+  summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .notes {
+    font-size: 15px;
+    line-height: 1.55;
+    color: #344054;
+    padding-bottom: 8px;
+  }
+  .notes h2 {
+    margin: 16px 0 6px;
+    font-size: 16px;
+    color: var(--ink);
+  }
+  .notes p { margin: 0 0 8px; }
+  .notes ol, .notes ul { margin: 0 0 8px; padding-left: 22px; }
+  .notes li { margin-bottom: 4px; }
+  @media (max-width: 339px) {
+    .controls { grid-template-columns: 1fr; }
+    .controls button { width: 100%; }
+  }
+  @media (min-width: 640px) {
+    body {
+      padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+      align-content: start;
+      align-content: safe center;
+    }
+    main {
+      max-width: 560px;
+      padding: 32px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      box-shadow: 0 12px 32px rgba(31, 41, 55, 0.08);
+    }
+    .controls {
+      grid-template-columns: repeat(2, minmax(120px, 200px));
+      justify-content: center;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body data-mode="focus" data-state="ready">
+<main>
+  <header>
+    <h1>Pomodoro Timer</h1>
+    <p class="subtitle">Study in focused sprints.</p>
+  </header>
+
+  <div class="mode-switch" role="group" aria-label="Timer mode">
+    <button type="button" id="focusBtn" aria-pressed="true">Focus</button>
+    <button type="button" id="breakBtn" aria-pressed="false">Break</button>
+  </div>
+
+  <section class="timer-section" aria-label="Countdown">
+    <div class="time" id="timeDisplay" role="timer" aria-live="off" aria-label="Time remaining">25:00</div>
+    <p class="status" id="status" role="status" aria-live="polite">Ready to focus</p>
+    <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progressFill"></div></div>
+  </section>
+
+  <p class="count" id="sessionCount">Completed focus sessions: 0</p>
+
+  <div class="controls">
+    <button type="button" class="primary" id="primaryBtn">Start</button>
+    <button type="button" class="reset" id="resetBtn">Reset</button>
+  </div>
+
+  <details>
+    <summary>How to use, testing &amp; limitations</summary>
+    <div class="notes">
+      <h2>How to use</h2>
+      <ol>
+        <li>Select <strong>Focus</strong> and tap <strong>Start</strong> to begin a 25-minute study session.</li>
+        <li>Tap <strong>Pause</strong> to freeze the remaining time, then <strong>Resume</strong> to continue from exactly where you left off.</li>
+        <li>When Focus reaches 00:00, you will see “Focus session complete.” and your completed-session count increases by one.</li>
+        <li>Select <strong>Break</strong> and tap <strong>Start</strong> for a 5-minute break.</li>
+        <li>Tap <strong>Reset</strong> at any time to stop and restore the current mode’s full duration.</li>
+      </ol>
+      <p>Switching between Focus and Break stops any running or paused countdown and loads the newly selected mode at its full duration, so switch only when you are ready to end the current timer.</p>
+
+      <h2>Features</h2>
+      <ul>
+        <li>Fixed 25-minute Focus and 5-minute Break timers with Start, Pause, Resume, and Reset.</li>
+        <li>A completed focus-session counter that increases only when a Focus timer finishes naturally.</li>
+        <li>Mobile-first layout with large touch targets, clear status messages, and keyboard-accessible controls.</li>
+        <li>One self-contained file: no account, backend, internet connection, or external assets required.</li>
+      </ul>
+
+      <h2>Testing done</h2>
+      <p>QA ran 28 test cases covering timer controls, mode switching, completion handling, session counting, rapid repeated presses, and mobile/desktop layout: 28 passed, 0 failed. Completion was verified with shortened 3-second Focus and 2-second Break test durations rather than a full 25-minute wait, and mobile layouts were checked by browser emulation rather than physical devices.</p>
+
+      <h2>Limitations</h2>
+      <ul>
+        <li>Durations are fixed — there is no customisation, task list, sound, notification, account, or history.</li>
+        <li>Timer state and the session count are kept only for the current page session; reloading or closing the page resets them.</li>
+        <li>Keep the page open while timing; if the device sleeps, the completion message appears when the browser next runs the page.</li>
+        <li>This delivery is the file itself and is not published online; publishing or hosting would require the Owner’s approval.</li>
+      </ul>
+    </div>
+  </details>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var DURATIONS = { focus: 25 * 60 * 1000, break: 5 * 60 * 1000 };
+  var READY_STATUS = { focus: "Ready to focus", break: "Ready for a break" };
+  var RUNNING_STATUS = { focus: "Focusing\u2026", break: "On a break\u2026" };
+  var COMPLETE_STATUS = { focus: "Focus session complete.", break: "Break complete." };
+
+  var mode = "focus";
+  var state = "ready"; // ready | running | paused | completed
+  var remainingMs = DURATIONS[mode];
+  var endTime = null;
+  var intervalId = null;
+  var completedSessions = 0;
+
+  var timeDisplay = document.getElementById("timeDisplay");
+  var statusEl = document.getElementById("status");
+  var countEl = document.getElementById("sessionCount");
+  var primaryBtn = document.getElementById("primaryBtn");
+  var resetBtn = document.getElementById("resetBtn");
+  var focusBtn = document.getElementById("focusBtn");
+  var breakBtn = document.getElementById("breakBtn");
+  var progressFill = document.getElementById("progressFill");
+
+  function setText(el, text) {
+    if (el.textContent !== text) { el.textContent = text; }
+  }
+
+  function formatTime(ms) {
+    var totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+    var minutes = Math.floor(totalSeconds / 60);
+    var seconds = totalSeconds % 60;
+    var mm = minutes < 10 ? "0" + minutes : String(minutes);
+    var ss = seconds < 10 ? "0" + seconds : String(seconds);
+    return mm + ":" + ss;
+  }
+
+  function currentStatus() {
+    if (state === "running") { return RUNNING_STATUS[mode]; }
+    if (state === "paused") { return "Paused"; }
+    if (state === "completed") { return COMPLETE_STATUS[mode]; }
+    return READY_STATUS[mode];
+  }
+
+  function render() {
+    document.body.setAttribute("data-mode", mode);
+    document.body.setAttribute("data-state", state);
+    setText(timeDisplay, formatTime(remainingMs));
+    setText(statusEl, currentStatus());
+    setText(countEl, "Completed focus sessions: " + completedSessions);
+    setText(primaryBtn, state === "running" ? "Pause" : state === "paused" ? "Resume" : "Start");
+    focusBtn.setAttribute("aria-pressed", mode === "focus" ? "true" : "false");
+    breakBtn.setAttribute("aria-pressed", mode === "break" ? "true" : "false");
+    var elapsed = DURATIONS[mode] - Math.max(0, Math.min(remainingMs, DURATIONS[mode]));
+    progressFill.style.width = (elapsed / DURATIONS[mode] * 100) + "%";
+  }
+
+  function stopInterval() {
+    if (intervalId !== null) {
+      clearInterval(intervalId);
+      intervalId = null;
+    }
+  }
+
+  function complete() {
+    stopInterval();
+    remainingMs = 0;
+    endTime = null;
+    state = "completed";
+    if (mode === "focus") { completedSessions += 1; }
+    render();
+  }
+
+  function tick() {
+    if (state !== "running" || endTime === null) { return; }
+    remainingMs = endTime - Date.now();
+    if (remainingMs <= 0) {
+      complete();
+    } else {
+      render();
+    }
+  }
+
+  function startCountdown() {
+    stopInterval();
+    endTime = Date.now() + remainingMs;
+    state = "running";
+    intervalId = setInterval(tick, 200);
+    render();
+  }
+
+  function onPrimary() {
+    if (state === "running") {
+      remainingMs = endTime - Date.now();
+      if (remainingMs <= 0) { complete(); return; }
+      stopInterval();
+      endTime = null;
+      state = "paused";
+      render();
+    } else if (state === "paused") {
+      startCountdown();
+    } else {
+      remainingMs = DURATIONS[mode];
+      startCountdown();
+    }
+  }
+
+  function loadModeReady() {
+    stopInterval();
+    endTime = null;
+    remainingMs = DURATIONS[mode];
+    state = "ready";
+    render();
+  }
+
+  function switchMode(newMode) {
+    if (newMode === mode) { return; }
+    mode = newMode;
+    loadModeReady();
+  }
+
+  primaryBtn.addEventListener("click", onPrimary);
+  resetBtn.addEventListener("click", loadModeReady);
+  focusBtn.addEventListener("click", function () { switchMode("focus"); });
+  breakBtn.addEventListener("click", function () { switchMode("break"); });
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) { tick(); }
+  });
+  window.addEventListener("focus", tick);
+
+  render();
+})();
+</script>
+</body>
+</html>
